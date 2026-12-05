@@ -1,3 +1,5 @@
 .venv
 get-pip.py
 __pycache__/
+.vscode/
+test.py

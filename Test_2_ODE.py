@@ -55,12 +55,6 @@ The analytical solve is e^{-x}.
 #################
 LEARNING_RATE = 0.01
 COUNT_OF_EPOCH = 2000
-def reset_weights(model):
-    for layer in model.modules():
-        if hasattr(layer,"reset_parameters"):
-            layer.reset_parameters()
-    return model
-
 
 def PINNLOSS(model, x_physics, x_init, u_init):
     """
@@ -90,35 +84,6 @@ def PINNLOSS(model, x_physics, x_init, u_init):
     u_pred_init = model(x_init)
     loss_init = torch.mean((u_pred_init - u_init)**2)
     return loss_init+loss_physics
-
-def test_model(model, label, count_of_epoch, X_physics, x_init, u_init, x_test, flag_train = True, flag_log = False):
-    """
-    Обучение модели и вывод на график
-    Параметры:
-        model- модель
-        label - подпись на графике
-        count_of_epoch - количество эпох обучения
-        X_physics - точки коллокации
-        x_init - Начальное условие (Аргумент)
-        u_init -Начальное уловие (Значение)
-        x_test - Аргумент, где будет выводится занчение (!!!!!! Переписать)
-        flag_train - Если True, то модель будет обучаться, иначе просто выведется график
-    """
-    if flag_train:
-        optimizer =torch.optim.Adam(model.parameters(),lr = LEARNING_RATE)
-        print(label)
-        for epoch in range(count_of_epoch):
-            optimizer.zero_grad()
-            loss = PINNLOSS(model=model, x_physics=X_physics,x_init=x_init,u_init=u_init)
-            loss.backward()
-            optimizer.step()
-            if flag_log and epoch %100==0 :
-                print(f"Epoch {epoch:4d} | Loss {loss.item():.6f}")
-
-    with torch.no_grad():
-        u_pred = torch.tensor(model(x_test)).numpy()
-    plt.plot(x_test, u_pred, label = label)
-
 
 def train_model(model, label, count_of_epoch, X_physics, x_init, u_init, x_test, flag_log = False):
     """
@@ -154,20 +119,8 @@ def train_model(model, label, count_of_epoch, X_physics, x_init, u_init, x_test,
 
 
 
-def max_difference_absolute_between_func(func_1, func_2, arg):
-    f_1_values = func_1(arg)
-    f_2_values = func_2(arg)
-    return torch.max(abs(f_1_values - f_2_values)).item()
-def max_difference_relative_between_func(func_1, func_2, arg):
-    f_1_values = func_1(arg)
-    f_2_values = func_2(arg)
-    diff = abs(f_1_values - f_2_values)/torch.max(torch.cat((f_1_values.reshape(len(arg),1),f_2_values.reshape(len(arg),1)), dim=-1), axis = 1).values
-    return torch.max(diff).item()
 def max_difference_absolute_between_arrays(f_1_values, f_2_values):
     return np.max(abs(f_1_values - f_2_values)).item()
-def max_difference_relative_between_arrays(f_1_values, f_2_values, arg):
-    diff = abs(f_1_values - f_2_values)/np.max(np.cat((f_1_values.reshape(len(arg),1),f_2_values.reshape(len(arg),1)), dim=-1), axis = 1).values
-    return torch.max(diff).item()
 def init_plt(x_init, u_init, x_physics:torch.tensor):
     plt.scatter(x_init,u_init,color = "red", zorder = 5, label = "Начальное условие")
     plt.scatter(x_physics.detach().numpy(), np.exp(-x_physics.detach().numpy()),color = "blue", zorder = 3, label = "Точное решение в точках коллокации")

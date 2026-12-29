@@ -297,7 +297,7 @@ all_info_about_group(ONE_LAYER_GROUP, label = "One_layer", u_test=U_test, x_test
 # Сравнение трехслойных
 THREE_LAYERS_KEYS = [f"Tanh_3_COE:{COUNT_OF_EPOCH}",f"ReLU_3_COE:{COUNT_OF_EPOCH}",f"Sigmoid_3_COE:{COUNT_OF_EPOCH}",f"Softplus_3_COE:{COUNT_OF_EPOCH}"]
 THREE_LAYERS_GROUP = {k: GROUP[k] for k in THREE_LAYERS_KEYS}
-all_info_about_group(THREE_LAYERS_GROUP, label = "Three_layers", u_test=U_test, x_test=X_test, x_physics=X_colocation, number_of_exp=1)
+all_info_about_group(THREE_LAYERS_GROUP, label = "Three_layers", u_test=U_test, x_test=X_test, x_physics=X_colocation,x_init=x_init, u_init=u_init, number_of_exp=1)
 # Сравнение Tanh
 TANH_KEYS = [f"Tanh_1_COE:{COUNT_OF_EPOCH}", f"Tanh_3_COE:{COUNT_OF_EPOCH}"]
 TANH_GROUP = {k: GROUP[k] for k in TANH_KEYS}
@@ -313,4 +313,4 @@ all_info_about_group(RELU_GROUP, label = "ReLU", u_test=U_test, x_test=X_test, x
 # Сравнение Softplus
 SOFTPLUS_KEYS = [f"Softplus_1_COE:{COUNT_OF_EPOCH}", f"Softplus_3_COE:{COUNT_OF_EPOCH}"]
 SOFTPLUS_GROUP = {k: GROUP[k] for k in SOFTPLUS_KEYS}
-all_info_about_group(SOFTPLUS_GROUP, label = "One_layer", u_test=U_test, x_test=X_test, x_physics=X_colocation,x_init=x_init, u_init=u_init, number_of_exp=1)
+all_info_about_group(SOFTPLUS_GROUP, label = "Softplus", u_test=U_test, x_test=X_test, x_physics=X_colocation,x_init=x_init, u_init=u_init, number_of_exp=1)

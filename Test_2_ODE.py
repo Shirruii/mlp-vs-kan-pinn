@@ -220,6 +220,50 @@ def mean_solve(solves):
     return np.mean(solves, axis = 0).reshape(-1)
 def std_solve(solves):
     return np.std(solves, axis = 0).reshape(-1)
+def train_group(factories, count_of_epoch, X_physics, x_init, u_init, x_test, seeds, flags_log ):
+    group = {}
+    for key, factory in factories.items():
+        Models, Losses, Errors = run_multiseed(model_factory=factory, count_of_epoch=count_of_epoch, X_physics=X_physics, x_init=x_init,u_init=u_init,x_test=x_test,seeds=seeds,label = key,flags_log=flags_log)
+        group[key+"_COE:"+str(count_of_epoch)] = {
+            "Models": Models,
+            "Losses": Losses,
+            "Errors": Errors,
+            "Solves": all_solves(Models,x_test)
+        }
+    return group
+def chart_of_the_group(group,  label, u_test = None, x_test = None,x_init = None, u_init = None, x_physics = None, mode = "Losses"):
+    plt.figure(figsize=(8,4), label=label)
+    match mode:
+        case "Losses":
+            for key, value in group.items(): plot_mean_std(value["Losses"], np.arange(len(value["Losses"][0])), label=key)
+            plt.xlabel("Epoch")
+            plt.ylabel("Loss")
+            plt.legend()
+            plt.grid(True)
+            plt.show()
+        case "Errors":
+            for key, value in group.items(): plot_mean_std(value["Errors"], np.arange(len(value["Errors"][0])), label=key)
+            plt.xlabel("Epoch")
+            plt.ylabel("Errors")
+            plt.legend()
+            plt.grid(True)
+            plt.show()
+        case "Solves":
+            plt.plot(x_test,u_test, label = "Точное решение")
+            for key, value in group.items(): plot_mean_std(value["Solves"],x_test , label=key)
+            init_plt(x_init=x_init, u_init=u_init, x_physics=x_physics)
+            plt.show()
+
+def info_about_group(group, label, u_test):
+    print(label)
+    print("Absolute difference: ")
+    for key, value in group.items():
+        print(f"{key}: {max_difference_absolute_between_arrays(mean_solve(value["Solves"]), u_test)} ±  {np.mean(std_solve(value["Solves"])**2)**.5} ")
+def all_info_about_group(group, label, u_test, x_test, x_physics,x_init, u_init, number_of_exp):
+    chart_of_the_group(group, label = f"{label} Loss", mode = "Losses")
+    chart_of_the_group(group, label= f"{label} Error", mode = "Errors")
+    chart_of_the_group(group, label= f"{label} Solve", u_test=u_test, x_test=x_test,x_physics=x_physics,x_init=x_init, u_init=u_init, mode = "Solves")
+    info_about_group(group, label = f"Exp{number_of_exp} {label}", u_test = u_test)
 
 """
 
@@ -245,214 +289,28 @@ with torch.no_grad(): U_test = torch.exp(-X_test).ravel().numpy()
 x_init = torch.tensor([0.0])
 u_init = torch.tensor([1.0])
 EPOCHS = np.arange(COUNT_OF_EPOCH)
-
+GROUP = train_group(FACTORIES, COUNT_OF_EPOCH,X_colocation,x_init,u_init,X_test,SEEDS,FLAGS_LOG)
 # Сравнение однослойных
-# Обучаем однослойные модели
-SIGMOID_ONELAYER_MODELS, SIGMOID_ONELAYER_LOSSES, SIGMOID_ONELAYER_ERRORS = run_multiseed(FACTORIES["Sigmoid_1"], count_of_epoch=COUNT_OF_EPOCH, X_physics=X_colocation, x_init=x_init,u_init=u_init, x_test=X_test, seeds=SEEDS, label= "Sigmoid_one_layer", flags_log=FLAGS_LOG)
-RELU_ONELAYER_MODELS, RELU_ONELAYER_LOSSES, RELU_ONELAYER_ERRORS = run_multiseed(FACTORIES["ReLU_1"], count_of_epoch=COUNT_OF_EPOCH, X_physics=X_colocation, x_init=x_init,u_init=u_init, x_test=X_test, seeds=SEEDS, label= "ReLU_one_layer", flags_log=FLAGS_LOG)
-TANH_ONELAYER_MODELS, TANH_ONELAYER_LOSSES, TANH_ONELAYER_ERRORS = run_multiseed(FACTORIES["Tanh_1"], count_of_epoch=COUNT_OF_EPOCH, X_physics=X_colocation, x_init=x_init,u_init=u_init, x_test=X_test, seeds=SEEDS, label= "Tanh_one_layer", flags_log=FLAGS_LOG)
-SOFTPLUS_ONELAYER_MODELS, SOFTPLUS_ONELAYER_LOSSES, SOFTPLUS_ONELAYER_ERRORS = run_multiseed(FACTORIES["Softplus_1"], count_of_epoch=COUNT_OF_EPOCH, X_physics=X_colocation, x_init=x_init,u_init=u_init, x_test=X_test, seeds=SEEDS, label= "Softplus_one_layer", flags_log=FLAGS_LOG)
-
-SIGMOID_ONELAYER_SOLVES = all_solves(SIGMOID_ONELAYER_MODELS, X_test)
-RELU_ONELAYER_SOLVES = all_solves(RELU_ONELAYER_MODELS, X_test)
-TANH_ONELAYER_SOLVES = all_solves(TANH_ONELAYER_MODELS, X_test)
-SOFTPLUS_ONELAYER_SOLVES = all_solves(SOFTPLUS_ONELAYER_MODELS, X_test)
-# График однослойных моделей Epoch/Loss
-plt.figure(figsize=(8,4), label = "One layer_LOSS")
-plot_mean_std(SIGMOID_ONELAYER_LOSSES,x=EPOCHS , label = "Sigmoid")
-plot_mean_std(RELU_ONELAYER_LOSSES,x=EPOCHS, label = "ReLU")
-plot_mean_std(TANH_ONELAYER_LOSSES,x=EPOCHS, label = "Tanh")
-plot_mean_std(SOFTPLUS_ONELAYER_LOSSES,x=EPOCHS, label = "Softlus")
-plt.xlabel("Epoch")
-plt.ylabel("Loss")
-plt.legend()
-plt.grid(True)
-plt.show()
-# График однослойных моделей Epoch/Error
-plt.figure(figsize=(8,4), label = "One layer_LOSS")
-plot_mean_std(SIGMOID_ONELAYER_ERRORS,x=EPOCHS, label = "Sigmoid")
-plot_mean_std(RELU_ONELAYER_ERRORS,x=EPOCHS, label = "ReLU")
-plot_mean_std(TANH_ONELAYER_ERRORS,x=EPOCHS, label = "Tanh")
-plot_mean_std(SOFTPLUS_ONELAYER_ERRORS,x=EPOCHS, label = "Softlus")
-plt.xlabel("Epoch")
-plt.ylabel("Error")
-plt.legend()
-plt.grid(True)
-plt.show()
-
-plt.figure(figsize=(8,4), label = "One layer_SOLVE")
-plt.plot(X_test,U_test, label = "Точное решение")
-plot_mean_std(SIGMOID_ONELAYER_SOLVES, x = X_test.numpy(), label="Sigmoid")
-plot_mean_std(RELU_ONELAYER_SOLVES, x = X_test.numpy(), label = "ReLU")
-plot_mean_std(TANH_ONELAYER_SOLVES, x = X_test.numpy(), label = "Tanh")
-plot_mean_std(SOFTPLUS_ONELAYER_SOLVES, x = X_test.numpy(), label = "Softlus")
-print("Exp1 one_layer")
-print("Absolute_difference:")
-print(f"Tanh: {max_difference_absolute_between_arrays(mean_solve(TANH_ONELAYER_SOLVES), U_test)} ±  {np.mean(std_solve(TANH_ONELAYER_SOLVES)**2)**.5} ")
-print(f"Sigmoid: {max_difference_absolute_between_arrays(mean_solve(SIGMOID_ONELAYER_SOLVES), U_test)} ± {np.mean(std_solve(SIGMOID_ONELAYER_SOLVES)**2)**.5}")
-print(f"ReLU: {max_difference_absolute_between_arrays(mean_solve(RELU_ONELAYER_SOLVES), U_test)} ± {np.mean(std_solve(RELU_ONELAYER_SOLVES)**2)**.5} ")
-print(f"Softplus: {max_difference_absolute_between_arrays(mean_solve(SOFTPLUS_ONELAYER_SOLVES), U_test)} ± {np.mean(std_solve(SOFTPLUS_ONELAYER_SOLVES)**2)**.5} ")
-"""
-print("Relative_difference:")
-print(f"Tanh: {max_difference_relative_between_arrays(mean_solve(TANH_ONELAYER_SOLVES), U_test)} ±  {np.mean(std_solve(TANH_ONELAYER_SOLVES)**2/)**.5} ")
-print(f"Sigmoid: {max_difference_relative_between_arrays(mean_solve(SIGMOID_ONELAYER_SOLVES), U_test)} ± {np.mean(std_solve(SIGMOID_ONELAYER_SOLVES)**2)**.5}")
-print(f"ReLU: {max_difference_relative_between_arrays(mean_solve(RELU_ONELAYER_SOLVES), U_test)} ± {np.mean(std_solve(RELU_ONELAYER_SOLVES)**2)**.5} ")
-print(f"Softplus: {max_difference_relative_between_arrays(mean_solve(SOFTPLUS_ONELAYER_SOLVES), U_test)} ± {np.mean(std_solve(SOFTPLUS_ONELAYER_SOLVES)**2)**.5} ")
-"""
-init_plt(x_init=x_init, u_init=u_init, x_physics=X_colocation)
-plt.show()
-
-
-# Сравниваем трехслойные модели
-# Обучаем трехслойные модели
-SIGMOID_THREELAYERS_MODELS, SIGMOID_THREELAYERS_LOSSES, SIGMOID_THREELAYERS_ERRORS = run_multiseed(FACTORIES["Sigmoid_3"], count_of_epoch=COUNT_OF_EPOCH, X_physics=X_colocation, x_init=x_init,u_init=u_init, x_test=X_test, seeds=SEEDS, label= "Sigmoid_three_layer", flags_log=FLAGS_LOG)
-RELU_THREELAYERS_MODELS, RELU_THREELAYERS_LOSSES, RELU_THREELAYERS_ERRORS = run_multiseed(FACTORIES["ReLU_3"], count_of_epoch=COUNT_OF_EPOCH, X_physics=X_colocation, x_init=x_init,u_init=u_init, x_test=X_test, seeds=SEEDS, label= "ReLU_three_layer", flags_log=FLAGS_LOG)
-TANH_THREELAYERS_MODELS, TANH_THREELAYERS_LOSSES, TANH_THREELAYERS_ERRORS = run_multiseed(FACTORIES["Tanh_3"], count_of_epoch=COUNT_OF_EPOCH, X_physics=X_colocation, x_init=x_init,u_init=u_init, x_test=X_test, seeds=SEEDS, label= "Tanh_three_layer", flags_log=FLAGS_LOG)
-SOFTPLUS_THREELAYERS_MODELS, SOFTPLUS_THREELAYERS_LOSSES, SOFTPLUS_THREELAYERS_ERRORS = run_multiseed(FACTORIES["Softplus_3"], count_of_epoch=COUNT_OF_EPOCH, X_physics=X_colocation, x_init=x_init,u_init=u_init, x_test=X_test, seeds=SEEDS, label= "Softplus_three_layer", flags_log=FLAGS_LOG)
-
-SIGMOID_THREELAYERS_SOLVES = all_solves(SIGMOID_THREELAYERS_MODELS, X_test)
-RELU_THREELAYERS_SOLVES = all_solves(RELU_THREELAYERS_MODELS, X_test)
-TANH_THREELAYERS_SOLVES = all_solves(TANH_THREELAYERS_MODELS, X_test)
-SOFTPLUS_THREELAYERS_SOLVES = all_solves(SOFTPLUS_THREELAYERS_MODELS, X_test)
-# График трехслойныхслойных моделей Epoch/Loss
-plt.figure(figsize=(8,4), label = "Three layer_LOSS")
-plot_mean_std(SIGMOID_THREELAYERS_LOSSES,x=EPOCHS , label = "Sigmoid")
-plot_mean_std(RELU_THREELAYERS_LOSSES,x=EPOCHS, label = "ReLU")
-plot_mean_std(TANH_THREELAYERS_LOSSES,x=EPOCHS, label = "Tanh")
-plot_mean_std(SOFTPLUS_THREELAYERS_LOSSES,x=EPOCHS, label = "Softlus")
-plt.xlabel("Epoch")
-plt.ylabel("Loss")
-plt.legend()
-plt.grid(True)
-plt.show()
-# График трехслойных моделей Epoch/Error
-plt.figure(figsize=(8,4), label = "Three layer_LOSS")
-plot_mean_std(SIGMOID_THREELAYERS_ERRORS,x=EPOCHS, label = "Sigmoid")
-plot_mean_std(RELU_THREELAYERS_ERRORS,x=EPOCHS, label = "ReLU")
-plot_mean_std(TANH_THREELAYERS_ERRORS,x=EPOCHS, label = "Tanh")
-plot_mean_std(SOFTPLUS_THREELAYERS_ERRORS,x=EPOCHS, label = "Softlus")
-plt.xlabel("Epoch")
-plt.ylabel("Error")
-plt.legend()
-plt.grid(True)
-plt.show()
-
-plt.figure(figsize=(8,4), label = "Three layer_SOLVE")
-plt.plot(X_test,U_test, label = "Точное решение")
-plot_mean_std(SIGMOID_THREELAYERS_SOLVES, x = X_test.numpy(), label="Sigmoid")
-plot_mean_std(RELU_THREELAYERS_SOLVES, x = X_test.numpy(), label = "ReLU")
-plot_mean_std(TANH_THREELAYERS_SOLVES, x = X_test.numpy(), label = "Tanh")
-plot_mean_std(SOFTPLUS_THREELAYERS_SOLVES, x = X_test.numpy(), label = "Softlus")
-print("Exp1 one_layer")
-print("Absolute_difference:")
-print(f"Tanh: {max_difference_absolute_between_arrays(mean_solve(TANH_THREELAYERS_SOLVES), U_test)} ±  {np.mean(std_solve(TANH_THREELAYERS_SOLVES)**2)**.5} ")
-print(f"Sigmoid: {max_difference_absolute_between_arrays(mean_solve(SIGMOID_THREELAYERS_SOLVES), U_test)} ± {np.mean(std_solve(SIGMOID_THREELAYERS_SOLVES)**2)**.5}")
-print(f"ReLU: {max_difference_absolute_between_arrays(mean_solve(RELU_THREELAYERS_SOLVES), U_test)} ± {np.mean(std_solve(RELU_THREELAYERS_SOLVES)**2)**.5} ")
-print(f"Softplus: {max_difference_absolute_between_arrays(mean_solve(SOFTPLUS_THREELAYERS_SOLVES), U_test)} ± {np.mean(std_solve(SOFTPLUS_THREELAYERS_SOLVES)**2)**.5} ")
-"""
-print("Relative_difference:")
-print(f"Tanh: {max_difference_relative(model_Tanh_3_layers, lambda y: torch.exp(-y), X_test)} ")
-print(f"Sigmoid: {max_difference_relative(model_Sigmoid_3_layers, lambda y: torch.exp(-y), X_test)} ")
-print(f"ReLU: {max_difference_relative(model_ReLU_3_layers, lambda y: torch.exp(-y), X_test)} ")
-print(f"Softplus: {max_difference_relative(model_Softplus_3_layers, lambda y: torch.exp(-y), X_test)} ")
-"""
-init_plt(x_init=x_init, u_init=u_init, x_physics=X_colocation)
-plt.show()
-
-print()
-print("Differnces between layers")
-
-#########
-# Tanh
-#########
-# Смотрим на графики обучения
-# Epoch/Loss
-plt.figure(figsize=(8,4), label = "Tanh: One layer VS 3 layers - Epoch/Loss")
-plot_mean_std(TANH_THREELAYERS_LOSSES,x=EPOCHS, label = "One layer")
-plot_mean_std(TANH_ONELAYER_LOSSES,x=EPOCHS, label = "Three layer")
-plt.show()
-# Epoch/Error
-plt.figure(figsize=(8,4), label = "Tanh: One layer VS 3 layers - Epoch/Error")
-plot_mean_std(TANH_THREELAYERS_ERRORS,x=EPOCHS, label = "One layer")
-plot_mean_std(TANH_ONELAYER_ERRORS,x=EPOCHS, label = "Three layer")
-plt.show()
-# Смотрим на график решения
-plt.figure(figsize=(8,4), label = "Tanh: One layer VS 3 layers - Solve")
-plt.plot(X_test,U_test, label = "Точное решение")
-plot_mean_std(TANH_ONELAYER_SOLVES, x = X_test.numpy(), label = "One layer")
-plot_mean_std(TANH_THREELAYERS_SOLVES, x = X_test.numpy(), label = "Three layer")
-init_plt(x_init=x_init, u_init=u_init, x_physics=X_colocation)
-# print(f"Tanh: Relative difference: {max_difference_relative(model_Tanh_one_layer, model_Tanh_3_layers, X_test)}")
-plt.show()
-
-#########
-# Sigmoid
-#########
-
-# Смотрим на графики обучения
-# Epoch/Loss
-plt.figure(figsize=(8,4), label = "Sigmoid: One layer VS 3 layers - Epoch/Loss")
-plot_mean_std(SIGMOID_THREELAYERS_LOSSES,x=EPOCHS, label = "One layer")
-plot_mean_std(SIGMOID_ONELAYER_LOSSES,x=EPOCHS, label = "Three layer")
-plt.show()
-# Epoch/Error
-plt.figure(figsize=(8,4), label = "Sigmoid: One layer VS 3 layers - Epoch/Error")
-plot_mean_std(SIGMOID_THREELAYERS_ERRORS,x=EPOCHS, label = "One layer")
-plot_mean_std(SIGMOID_ONELAYER_ERRORS,x=EPOCHS, label = "Three layer")
-plt.show()
-# Смотрим на график решения
-plt.figure(figsize=(8,4), label = "Sigmoid: One layer VS 3 layers - Solve")
-plt.plot(X_test,U_test, label = "Точное решение")
-plot_mean_std(SIGMOID_ONELAYER_SOLVES, x = X_test.numpy(), label = "One layer")
-plot_mean_std(SIGMOID_THREELAYERS_SOLVES, x = X_test.numpy(), label = "Three layer")
-init_plt(x_init=x_init, u_init=u_init, x_physics=X_colocation)
-# print(f"Sigmoid: Relative difference: {max_difference_relative(model_Sigmoid_one_layer, model_Sigmoid_3_layers, X_test)}")
-plt.show()
-
-########
-# ReLU
-########
-# Смотрим на графики обучения
-# Epoch/Loss
-plt.figure(figsize=(8,4), label = "ReLU: One layer VS 3 layers - Epoch/Loss")
-plot_mean_std(RELU_THREELAYERS_LOSSES,x=EPOCHS, label = "One layer")
-plot_mean_std(RELU_ONELAYER_LOSSES,x=EPOCHS, label = "Three layer")
-plt.show()
-# Epoch/Error
-plt.figure(figsize=(8,4), label = "ReLU: One layer VS 3 layers - Epoch/Error")
-plot_mean_std(RELU_THREELAYERS_ERRORS,x=EPOCHS, label = "One layer")
-plot_mean_std(RELU_ONELAYER_ERRORS,x=EPOCHS, label = "Three layer")
-plt.show()
-# Смотрим на график решения
-plt.figure(figsize=(8,4), label = "ReLU: One layer VS 3 layers - Solve")
-plt.plot(X_test,U_test, label = "Точное решение")
-plot_mean_std(RELU_ONELAYER_SOLVES, x = X_test.numpy(), label = "One layer")
-plot_mean_std(RELU_THREELAYERS_SOLVES, x = X_test.numpy(), label = "Three layer")
-init_plt(x_init=x_init, u_init=u_init, x_physics=X_colocation)
-# print(f"ReLU: Relative difference: {max_difference_relative(model_ReLU_one_layer, model_ReLU_3_layers, X_test)}")
-plt.show()
-
-
-##########
-# Softplus
-##########
-# Смотрим на графики обучения
-# Epoch/Loss
-plt.figure(figsize=(8,4), label = "Softplus: One layer VS 3 layers - Epoch/Loss")
-plot_mean_std(SOFTPLUS_THREELAYERS_LOSSES,x=EPOCHS, label = "One layer")
-plot_mean_std(SOFTPLUS_ONELAYER_LOSSES,x=EPOCHS, label = "Three layer")
-plt.show()
-# Epoch/Error
-plt.figure(figsize=(8,4), label = "Softplus: One layer VS 3 layers - Epoch/Error")
-plot_mean_std(SOFTPLUS_THREELAYERS_ERRORS,x=EPOCHS, label = "One layer")
-plot_mean_std(SOFTPLUS_ONELAYER_ERRORS,x=EPOCHS, label = "Three layer")
-plt.show()
-# Смотрим на график решения
-plt.figure(figsize=(8,4), label = "Softplus: One layer VS 3 layers - Solve")
-plt.plot(X_test,U_test, label = "Точное решение")
-plot_mean_std(SOFTPLUS_ONELAYER_SOLVES, x = X_test.numpy(), label = "One layer")
-plot_mean_std(SOFTPLUS_THREELAYERS_SOLVES, x = X_test.numpy(), label = "Three layer")
-init_plt(x_init=x_init, u_init=u_init, x_physics=X_colocation)
-# print(f"Softplus: Relative difference: {max_difference_relative(model_Softplus_one_layer, model_Softplus_3_layers, X_test)}")
-plt.show()
-
+ONE_LAYER_KEYS = [f"Tanh_1_COE:{COUNT_OF_EPOCH}",f"ReLU_1_COE:{COUNT_OF_EPOCH}",f"Sigmoid_1_COE:{COUNT_OF_EPOCH}",f"Softplus_1_COE:{COUNT_OF_EPOCH}"]
+ONE_LAYER_GROUP = {k: GROUP[k] for k in ONE_LAYER_KEYS}
+all_info_about_group(ONE_LAYER_GROUP, label = "One_layer", u_test=U_test, x_test=X_test, x_physics=X_colocation, x_init=x_init, u_init=u_init, number_of_exp=1)
+# Сравнение трехслойных
+THREE_LAYERS_KEYS = [f"Tanh_3_COE:{COUNT_OF_EPOCH}",f"ReLU_3_COE:{COUNT_OF_EPOCH}",f"Sigmoid_3_COE:{COUNT_OF_EPOCH}",f"Softplus_3_COE:{COUNT_OF_EPOCH}"]
+THREE_LAYERS_GROUP = {k: GROUP[k] for k in THREE_LAYERS_KEYS}
+all_info_about_group(THREE_LAYERS_GROUP, label = "Three_layers", u_test=U_test, x_test=X_test, x_physics=X_colocation, number_of_exp=1)
+# Сравнение Tanh
+TANH_KEYS = [f"Tanh_1_COE:{COUNT_OF_EPOCH}", f"Tanh_3_COE:{COUNT_OF_EPOCH}"]
+TANH_GROUP = {k: GROUP[k] for k in TANH_KEYS}
+all_info_about_group(TANH_GROUP, label = "Tanh", u_test=U_test, x_test=X_test, x_physics=X_colocation,x_init=x_init, u_init=u_init, number_of_exp=1)
+# Сравнение SIGMOID
+SIGMOID_KEYS = [f"Sigmoid_1_COE:{COUNT_OF_EPOCH}", f"Sigmoid_3_COE:{COUNT_OF_EPOCH}"]
+SIGMOID_GROUP = {k: GROUP[k] for k in SIGMOID_KEYS}
+all_info_about_group(SIGMOID_GROUP, label = "Sigmoid", u_test=U_test, x_test=X_test, x_physics=X_colocation,x_init=x_init, u_init=u_init, number_of_exp=1)
+# Сравнение ReLU
+RELU_KEYS = [f"ReLU_1_COE:{COUNT_OF_EPOCH}", f"ReLU_3_COE:{COUNT_OF_EPOCH}"]
+RELU_GROUP = {k: GROUP[k] for k in RELU_KEYS}
+all_info_about_group(RELU_GROUP, label = "ReLU", u_test=U_test, x_test=X_test, x_physics=X_colocation,x_init=x_init, u_init=u_init, number_of_exp=1)
+# Сравнение Softplus
+SOFTPLUS_KEYS = [f"Softplus_1_COE:{COUNT_OF_EPOCH}", f"Softplus_3_COE:{COUNT_OF_EPOCH}"]
+SOFTPLUS_GROUP = {k: GROUP[k] for k in SOFTPLUS_KEYS}
+all_info_about_group(SOFTPLUS_GROUP, label = "One_layer", u_test=U_test, x_test=X_test, x_physics=X_colocation,x_init=x_init, u_init=u_init, number_of_exp=1)

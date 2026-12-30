@@ -173,10 +173,6 @@ def plot_mean_std(data,x, label, color = None, alpha = 0.2):
 def all_solves(models, x_test):
     with torch.no_grad(): solves = [m(x_test).detach().numpy() for m in models]
     return solves
-def mean_solve(solves):
-    return np.mean(solves, axis = 0).reshape(-1)
-def std_solve(solves):
-    return np.std(solves, axis = 0).reshape(-1)
 def train_group(factories, count_of_epoch, X_physics, x_init, u_init, x_test, seeds, flags_log ):
     group = {}
     for key, factory in factories.items():

@@ -119,8 +119,12 @@ def train_model(model, label, count_of_epoch, X_physics, x_init, u_init, x_test,
 
 
 
-def max_difference_absolute_between_arrays(f_1_values, f_2_values):
-    return np.max(abs(f_1_values - f_2_values)).item()
+def print_final_error_stats(group):
+    for key, value in group.items():
+        errs = value["Errors"][:,-1]
+        mean = errs.mean()
+        std = errs.std(ddof = 1) if len(errs) > 1 else 0.0
+        print(f"{key}: {mean} ±  {std} | per-seed: {np.round(errs, 4)}")
 def init_plt(x_init, u_init, x_physics:torch.tensor):
     plt.scatter(x_init,u_init,color = "red", zorder = 5, label = "Начальное условие")
     plt.scatter(x_physics.detach().numpy(), np.exp(-x_physics.detach().numpy()),color = "blue", zorder = 3, label = "Точное решение в точках коллокации")
@@ -186,6 +190,7 @@ def train_group(factories, count_of_epoch, X_physics, x_init, u_init, x_test, se
     return group
 def chart_of_the_group(group,  label, u_test = None, x_test = None,x_init = None, u_init = None, x_physics = None, mode = "Losses"):
     plt.figure(figsize=(8,4), label=label)
+    plt.title(label)
     match mode:
         case "Losses":
             for key, value in group.items(): plot_mean_std(value["Losses"], np.arange(len(value["Losses"][0])), label=key)
@@ -207,16 +212,16 @@ def chart_of_the_group(group,  label, u_test = None, x_test = None,x_init = None
             init_plt(x_init=x_init, u_init=u_init, x_physics=x_physics)
             plt.show()
 
-def info_about_group(group, label, u_test):
+def info_about_group(group, label):
     print(label)
-    print("Absolute difference: ")
-    for key, value in group.items():
-        print(f"{key}: {max_difference_absolute_between_arrays(mean_solve(value["Solves"]), u_test)} ±  {np.mean(std_solve(value["Solves"])**2)**.5} ")
+    print("Error per-seed: ")
+    print_final_error_stats(group)
+    
 def all_info_about_group(group, label, u_test, x_test, x_physics,x_init, u_init, number_of_exp):
     chart_of_the_group(group, label = f"{label} Loss", mode = "Losses")
     chart_of_the_group(group, label= f"{label} Error", mode = "Errors")
     chart_of_the_group(group, label= f"{label} Solve", u_test=u_test, x_test=x_test,x_physics=x_physics,x_init=x_init, u_init=u_init, mode = "Solves")
-    info_about_group(group, label = f"Exp{number_of_exp} {label}", u_test = u_test)
+    info_about_group(group, label = f"Exp{number_of_exp} {label}")
 
 """
 
@@ -233,8 +238,8 @@ START_POINT = 0
 END_POINT = 2
 COUNT_OF_COOLOCATION_POINT = 50
 COUNT_OF_TEST_POINT = 300
-SEEDS = [1,52]#,67,69,89]
-FLAGS_LOG = [False,True]#,False,False,False]
+SEEDS = [1,52,67,69,89]
+FLAGS_LOG = [False,True,False,False,False]
 
 X_colocation = torch.linspace(START_POINT,END_POINT,COUNT_OF_COOLOCATION_POINT).view(-1,1)
 X_test = torch.linspace(START_POINT,END_POINT, COUNT_OF_TEST_POINT).view(-1,1)

@@ -125,6 +125,24 @@ def print_final_error_stats(group):
         mean = errs.mean()
         std = errs.std(ddof = 1) if len(errs) > 1 else 0.0
         print(f"{key}: {mean} ±  {std} | per-seed: {np.round(errs, 4)}")
+def boxplot_final_errors(group, label, log_scale=False):
+    keys = list(group.keys())
+    data = [np.where(group[k]["Errors"][:, -1] <= 0, np.nan,
+                 group[k]["Errors"][:, -1]) for k in keys]  
+
+    plt.figure(figsize=(max(6, 1.2 * len(keys)), 4))
+    plt.boxplot(data, tick_labels=keys, showmeans=True, meanline=True)
+    
+    plt.ylabel("Error")
+    plt.title(f"{label}: Error per seed")
+    if log_scale:
+        plt.yscale("log")
+    plt.grid(True, axis="y", alpha=0.3)
+    plt.xticks(rotation=30, ha="right")
+    plt.tight_layout()
+    plt.legend()
+    plt.show()
+
 def init_plt(x_init, u_init, x_physics:torch.tensor):
     plt.scatter(x_init,u_init,color = "red", zorder = 5, label = "Начальное условие")
     plt.scatter(x_physics.detach().numpy(), np.exp(-x_physics.detach().numpy()),color = "blue", zorder = 3, label = "Точное решение в точках коллокации")
@@ -217,7 +235,106 @@ def all_info_about_group(group, label, u_test, x_test, x_physics,x_init, u_init,
     chart_of_the_group(group, label = f"{label} Loss", mode = "Losses")
     chart_of_the_group(group, label= f"{label} Error", mode = "Errors")
     chart_of_the_group(group, label= f"{label} Solve", u_test=u_test, x_test=x_test,x_physics=x_physics,x_init=x_init, u_init=u_init, mode = "Solves")
+    boxplot_final_errors(group, label)
     info_about_group(group, label = f"Exp{number_of_exp} {label}")
+
+def rel_diff(a, b):
+    """Максимальное относительное различие |a-b|/max(|a|,|b|) по всем x."""
+    a = np.asarray(a).ravel()
+    b = np.asarray(b).ravel()
+    denom = np.maximum(np.abs(a), np.abs(b)) + 1e-12
+    return float(np.max(np.abs(a - b) / denom))
+
+
+def mean_sol(group, key):
+    """Усреднённое по сидам решение для данной модели."""
+    return np.mean(group[key]["Solves"], axis=0).ravel()
+
+
+def mean_err(group, key):
+    """Средняя по сидам финальная L∞-ошибка."""
+    return float(group[key]["Errors"][:, -1].mean())
+
+
+def check_hypotheses(group):
+    """
+    Проверяет 4 гипотезы эксперимента 1.
+    group: dict {key: {"Errors", "Solves", "Losses", "Models"}}
+    u_test: точное решение на тестовой сетке (1D numpy)
+    """
+    print("=" * 65)
+    print("ПРОВЕРКА ГИПОТЕЗ (Exp1)")
+    print("=" * 65)
+
+    # ---------- H1: ReLU сломан ----------
+    relu_keys = [k for k in group if "ReLU" in k]
+    other_keys = [k for k in group if "ReLU" not in k]
+
+    relu_errs = [mean_err(group, k) for k in relu_keys]
+    other_errs = [mean_err(group, k) for k in other_keys]
+    relu_worse = min(relu_errs) > 10 * max(other_errs)
+
+    # ReLU-выход почти константа?
+    relu_stds = []
+    for k in relu_keys:
+        stds = [float(np.asarray(s).ravel().std()) for s in group[k]["Solves"]]
+        relu_stds.append(float(np.mean(stds)))
+    relu_near_constant = all(s < 0.1 for s in relu_stds)
+
+    h1_all = relu_worse and relu_near_constant
+    partial_h1 = relu_worse or relu_near_constant
+    print(f"\n[H1] ReLU не работает (константа / плохая аппроксимация): "
+          f"{'ПОДТВЕРДИЛАСЬ' if h1_all else 'ПОДТВЕРДИЛАСЬ ЧАСТИЧНО' if partial_h1 else "НЕ ПОДТВРЕДИЛАСЬ"}")
+    print(f"     ReLU mean L∞:   {[round(e, 4) for e in relu_errs]}")
+    print(f"     Others mean L∞: {[round(e, 4) for e in other_errs]}")
+    print(f"     ReLU output std (≈0 — константа): {[round(s, 4) for s in relu_stds]}")
+    print(f"     criterion: ReLU > 10×Others = {relu_worse}, near-constant = {relu_near_constant}")
+
+    # ---------- H2: Sigmoid ≈ Tanh (diff < 5%) ----------
+    h2_results = []
+    for layer in [1, 3]:
+        k_sig = f"Sigmoid_{layer}_COE:{COUNT_OF_EPOCH}"
+        k_tanh = f"Tanh_{layer}_COE:{COUNT_OF_EPOCH}"
+        if k_sig in group and k_tanh in group:
+            d = rel_diff(mean_sol(group, k_sig), mean_sol(group, k_tanh))
+            h2_results.append((layer, d))
+    h2 = all(d < 0.05 for _, d in h2_results)
+    print(f"\n[H2] Sigmoid ≈ Tanh (relative diff < 5%): "
+          f"{'ПОДТВЕРДИЛАСЬ' if h2 else 'НЕ ПОДТВЕРДИЛАСЬ'}")
+    for layer, d in h2_results:
+        print(f"     {layer}-layer: relative diff = {d:.2%}")
+
+    # ---------- H3: Sigmoid/Tanh отклонение от целевого < 1e-2 ----------
+    h3_results = []
+    for layer in [1, 3]:
+        for act in ["Sigmoid", "Tanh"]:
+            k = f"{act}_{layer}_COE:{COUNT_OF_EPOCH}"
+            if k in group:
+                e = mean_err(group, k)
+                h3_results.append((act, layer, e))
+    h3 = all(e < 1e-2 for _, _, e in h3_results)
+    print(f"\n[H3] Sigmoid/Tanh отклонение от точного < 1e-2: "
+          f"{'ПОДТВЕРДИЛАСЬ' if h3 else 'НЕ ПОДТВЕРДИЛАСЬ'}")
+    for act, layer, e in h3_results:
+        status = "✓" if e < 1e-2 else "✗"
+        print(f"     {status} {act} {layer}-layer: mean L∞ = {e:.6f}")
+
+    # ---------- H4: 1 layer ≈ 3 layers (diff < 5%) ----------
+    h4_results = []
+    for act in ["Tanh", "Sigmoid", "ReLU", "Softplus"]:
+        k1 = f"{act}_1_COE:{COUNT_OF_EPOCH}"
+        k3 = f"{act}_3_COE:{COUNT_OF_EPOCH}"
+        if k1 in group and k3 in group:
+            d = rel_diff(mean_sol(group, k1), mean_sol(group, k3))
+            h4_results.append((act, d))
+    h4 = all(d < 0.05 for _, d in h4_results)
+    print(f"\n[H4] 1-layer ≈ 3-layer (relative diff < 5%): "
+          f"{'ПОДТВЕРДИЛАСЬ' if h4 else 'НЕ ПОДТВЕРДИЛАСЬ'}")
+    for act, d in h4_results:
+        status = "✓" if d < 0.05 else "✗"
+        print(f"     {status} {act}: relative diff = {d:.2%}")
+
+    print("\n" + "=" * 65)
 
 """
 
@@ -234,8 +351,8 @@ START_POINT = 0
 END_POINT = 2
 COUNT_OF_COOLOCATION_POINT = 50
 COUNT_OF_TEST_POINT = 300
-SEEDS = [1,52,67,69,89]
-FLAGS_LOG = [False,True,False,False,False]
+SEEDS = [1, 52, 67 ,69,89, 101, 120, 124, 567,123 ]
+FLAGS_LOG = [False,True,False,False,False, False, False, False, False, False ]
 
 X_colocation = torch.linspace(START_POINT,END_POINT,COUNT_OF_COOLOCATION_POINT).view(-1,1)
 X_test = torch.linspace(START_POINT,END_POINT, COUNT_OF_TEST_POINT).view(-1,1)
@@ -268,3 +385,5 @@ all_info_about_group(RELU_GROUP, label = "ReLU", u_test=U_test, x_test=X_test, x
 SOFTPLUS_KEYS = [f"Softplus_1_COE:{COUNT_OF_EPOCH}", f"Softplus_3_COE:{COUNT_OF_EPOCH}"]
 SOFTPLUS_GROUP = {k: GROUP[k] for k in SOFTPLUS_KEYS}
 all_info_about_group(SOFTPLUS_GROUP, label = "Softplus", u_test=U_test, x_test=X_test, x_physics=X_colocation,x_init=x_init, u_init=u_init, number_of_exp=1)
+
+check_hypotheses(GROUP)
